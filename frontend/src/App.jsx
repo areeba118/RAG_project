@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import Swal from 'sweetalert2';
 import { GoogleLogin } from '@react-oauth/google';
 
-const API_BASE = 'http://127.0.0.1:8000';
+const API_BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000';
 
 /* ================= SweetAlert2 helpers (dark-theme matched) ================= */
 
