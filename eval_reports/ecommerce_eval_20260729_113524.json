@@ -1,0 +1,116 @@
+{
+  "run_at_utc": "2026-07-29T11:35:24.922088",
+  "total": 18,
+  "passed": 0,
+  "pass_rate": 0.0,
+  "results": [
+    {
+      "question": "What was total revenue last month?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.1
+    },
+    {
+      "question": "Top 5 best-selling products by units sold",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "Which category made the most revenue this year?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "Average order value by country",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "How many customers signed up each month this year?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "Which products have the highest profit margin?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "Which products have the lowest average rating?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "Compare Q1 vs Q2 revenue this year",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.01
+    },
+    {
+      "question": "List all subcategories under Electronics",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "How many products are currently out of stock?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "What is the total number of completed orders?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "How many distinct customers have placed at least one completed order?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.01
+    },
+    {
+      "question": "What is the average rating across all products?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "Which country has the most customers?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "What is the total revenue from cancelled orders?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "How many products does each top-level category have?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "What is the highest single order total by revenue?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    },
+    {
+      "question": "What percentage of orders are refunded?",
+      "status": "error",
+      "detail": "Reference SQL itself failed to run: (pymysql.err.OperationalError) (1193, \"Unknown system variable 'MAX_EXECUTION_TIME'\")\n[SQL: SET SESSION MAX_EXECUTION_TIME=10000]\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+      "elapsed_sec": 0.0
+    }
+  ]
+}

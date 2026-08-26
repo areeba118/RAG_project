@@ -1,0 +1,152 @@
+{
+  "run_at_utc": "2026-07-29T12:03:38.985086",
+  "total": 18,
+  "passed": 16,
+  "pass_rate": 0.8889,
+  "results": [
+    {
+      "question": "What was total revenue last month?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price), 2) AS total_revenue\nFROM order_items oi\nJOIN orders o ON oi.order_id = o.id\nWHERE o.status = 'completed'\n  AND o.order_date >= DATE_SUB(CURDATE(), INTERVAL 1 MONTH)\n  AND o.order_date < CURDATE();",
+      "safe_sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price), 2) AS total_revenue FROM order_items AS oi JOIN orders AS o ON oi.order_id = o.id WHERE o.status = 'completed' AND o.order_date >= DATE_SUB(CURRENT_DATE, INTERVAL '1' MONTH) AND o.order_date < CURRENT_DATE LIMIT 50",
+      "elapsed_sec": 69.81
+    },
+    {
+      "question": "Top 5 best-selling products by units sold",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT p.name, SUM(oi.quantity) AS units_sold\nFROM order_items oi\nJOIN orders o ON oi.order_id = o.id\nJOIN products p ON oi.product_id = p.id\nWHERE o.status = 'completed'\nGROUP BY p.id, p.name\nORDER BY units_sold DESC\nLIMIT 5;",
+      "safe_sql": "SELECT p.name, SUM(oi.quantity) AS units_sold FROM order_items AS oi JOIN orders AS o ON oi.order_id = o.id JOIN products AS p ON oi.product_id = p.id WHERE o.status = 'completed' GROUP BY p.id, p.name ORDER BY units_sold DESC LIMIT 5",
+      "elapsed_sec": 15.23
+    },
+    {
+      "question": "Which category made the most revenue this year?",
+      "status": "fail",
+      "detail": "row count mismatch: expected 1, got 10",
+      "generated_sql": "SELECT c.name AS category,\n       ROUND(SUM(oi.quantity * oi.unit_price), 2) AS total_revenue\nFROM order_items oi\nJOIN orders o ON oi.order_id = o.id\nJOIN products p ON oi.product_id = p.id\nJOIN categories c ON p.category_id = c.id\nWHERE o.status = 'completed'\n  AND YEAR(o.order_date) = YEAR(CURDATE())\nGROUP BY c.id, c.name\nORDER BY total_revenue DESC\nLIMIT 10;",
+      "safe_sql": "SELECT c.name AS category, ROUND(SUM(oi.quantity * oi.unit_price), 2) AS total_revenue FROM order_items AS oi JOIN orders AS o ON oi.order_id = o.id JOIN products AS p ON oi.product_id = p.id JOIN categories AS c ON p.category_id = c.id WHERE o.status = 'completed' AND YEAR(o.order_date) = YEAR(CURRENT_DATE) GROUP BY c.id, c.name ORDER BY total_revenue DESC LIMIT 10",
+      "elapsed_sec": 10.28
+    },
+    {
+      "question": "Average order value by country",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT cu.country,\n       ROUND(SUM(oi.quantity * oi.unit_price) / COUNT(DISTINCT o.id), 2) AS avg_order_value\nFROM order_items oi\nJOIN orders o ON oi.order_id = o.id\nJOIN customers cu ON o.customer_id = cu.id\nWHERE o.status = 'completed'\nGROUP BY cu.country\nORDER BY avg_order_value DESC\nLIMIT 20;",
+      "safe_sql": "SELECT cu.country, ROUND(SUM(oi.quantity * oi.unit_price) / COUNT(DISTINCT o.id), 2) AS avg_order_value FROM order_items AS oi JOIN orders AS o ON oi.order_id = o.id JOIN customers AS cu ON o.customer_id = cu.id WHERE o.status = 'completed' GROUP BY cu.country ORDER BY avg_order_value DESC LIMIT 20",
+      "elapsed_sec": 15.87
+    },
+    {
+      "question": "How many customers signed up each month this year?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT DATE_FORMAT(signup_date, '%Y-%m') AS month, COUNT(*) AS new_customers\nFROM customers\nWHERE YEAR(signup_date) = YEAR(CURDATE())\nGROUP BY month\nORDER BY month\nLIMIT 50;",
+      "safe_sql": "SELECT DATE_FORMAT(signup_date, '%Y-%m') AS month, COUNT(*) AS new_customers FROM customers WHERE YEAR(signup_date) = YEAR(CURRENT_DATE) GROUP BY month ORDER BY month LIMIT 50",
+      "elapsed_sec": 21.99
+    },
+    {
+      "question": "Which products have the highest profit margin?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT p.name,\n       ROUND(SUM(oi.quantity * (oi.unit_price - p.cost)), 2) AS total_margin\nFROM order_items oi\nJOIN orders o ON oi.order_id = o.id\nJOIN products p ON oi.product_id = p.id\nWHERE o.status = 'completed'\nGROUP BY p.id, p.name\nORDER BY total_margin DESC\nLIMIT 10;",
+      "safe_sql": "SELECT p.name, ROUND(SUM(oi.quantity * (oi.unit_price - p.cost)), 2) AS total_margin FROM order_items AS oi JOIN orders AS o ON oi.order_id = o.id JOIN products AS p ON oi.product_id = p.id WHERE o.status = 'completed' GROUP BY p.id, p.name ORDER BY total_margin DESC LIMIT 10",
+      "elapsed_sec": 18.33
+    },
+    {
+      "question": "Which products have the lowest average rating?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT p.name,\n       ROUND(AVG(r.rating), 2) AS avg_rating,\n       COUNT(*) AS review_count\nFROM reviews r\nJOIN products p ON r.product_id = p.id\nGROUP BY p.id, p.name\nHAVING COUNT(*) >= 3\nORDER BY avg_rating ASC\nLIMIT 10;",
+      "safe_sql": "SELECT p.name, ROUND(AVG(r.rating), 2) AS avg_rating, COUNT(*) AS review_count FROM reviews AS r JOIN products AS p ON r.product_id = p.id GROUP BY p.id, p.name HAVING COUNT(*) >= 3 ORDER BY avg_rating ASC LIMIT 10",
+      "elapsed_sec": 11.5
+    },
+    {
+      "question": "Compare Q1 vs Q2 revenue this year",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT\n  CASE WHEN QUARTER(o.order_date) = 1 THEN 'Q1' ELSE 'Q2' END AS quarter,\n  ROUND(SUM(oi.quantity * oi.unit_price), 2) AS revenue\nFROM order_items oi\nJOIN orders o ON oi.order_id = o.id\nWHERE o.status = 'completed'\n  AND YEAR(o.order_date) = YEAR(CURDATE())\n  AND QUARTER(o.order_date) IN (1, 2)\nGROUP BY quarter\nORDER BY quarter\nLIMIT 2;",
+      "safe_sql": "SELECT CASE WHEN QUARTER(o.order_date) = 1 THEN 'Q1' ELSE 'Q2' END AS quarter, ROUND(SUM(oi.quantity * oi.unit_price), 2) AS revenue FROM order_items AS oi JOIN orders AS o ON oi.order_id = o.id WHERE o.status = 'completed' AND YEAR(o.order_date) = YEAR(CURRENT_DATE) AND QUARTER(o.order_date) IN (1, 2) GROUP BY quarter ORDER BY quarter LIMIT 2",
+      "elapsed_sec": 73.09
+    },
+    {
+      "question": "List all subcategories under Electronics",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT child.name AS subcategory FROM categories child JOIN categories parent ON child.parent_category_id = parent.id WHERE parent.name = 'Electronics' LIMIT 50;",
+      "safe_sql": "SELECT child.name AS subcategory FROM categories AS child JOIN categories AS parent ON child.parent_category_id = parent.id WHERE parent.name = 'Electronics' LIMIT 50",
+      "elapsed_sec": 42.15
+    },
+    {
+      "question": "How many products are currently out of stock?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT COUNT(*) AS out_of_stock_count FROM products WHERE stock_qty = 0;",
+      "safe_sql": "SELECT COUNT(*) AS out_of_stock_count FROM products WHERE stock_qty = 0 LIMIT 50",
+      "elapsed_sec": 7.23
+    },
+    {
+      "question": "What is the total number of completed orders?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT COUNT(*) AS total_completed_orders FROM orders WHERE status = 'completed';",
+      "safe_sql": "SELECT COUNT(*) AS total_completed_orders FROM orders WHERE status = 'completed' LIMIT 50",
+      "elapsed_sec": 25.32
+    },
+    {
+      "question": "How many distinct customers have placed at least one completed order?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT COUNT(DISTINCT o.customer_id) AS distinct_customers_with_completed_orders\nFROM orders o\nWHERE o.status = 'completed';",
+      "safe_sql": "SELECT COUNT(DISTINCT o.customer_id) AS distinct_customers_with_completed_orders FROM orders AS o WHERE o.status = 'completed' LIMIT 50",
+      "elapsed_sec": 8.86
+    },
+    {
+      "question": "What is the average rating across all products?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT ROUND(AVG(r.rating), 2) AS average_rating FROM reviews r;",
+      "safe_sql": "SELECT ROUND(AVG(r.rating), 2) AS average_rating FROM reviews AS r LIMIT 50",
+      "elapsed_sec": 19.06
+    },
+    {
+      "question": "Which country has the most customers?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT country, COUNT(*) AS customer_count FROM customers GROUP BY country ORDER BY customer_count DESC LIMIT 1;",
+      "safe_sql": "SELECT country, COUNT(*) AS customer_count FROM customers GROUP BY country ORDER BY customer_count DESC LIMIT 1",
+      "elapsed_sec": 11.02
+    },
+    {
+      "question": "What is the total revenue from cancelled orders?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price), 2) AS total_revenue\nFROM order_items oi\nJOIN orders o ON oi.order_id = o.id\nWHERE o.status = 'cancelled';",
+      "safe_sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price), 2) AS total_revenue FROM order_items AS oi JOIN orders AS o ON oi.order_id = o.id WHERE o.status = 'cancelled' LIMIT 50",
+      "elapsed_sec": 8.51
+    },
+    {
+      "question": "How many products does each top-level category have?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "WITH RECURSIVE cat_path AS (\n  SELECT id, name, parent_category_id, id AS top_id, name AS top_name\n  FROM categories\n  WHERE parent_category_id IS NULL\n  UNION ALL\n  SELECT c.id, c.name, c.parent_category_id, cp.top_id, cp.top_name\n  FROM categories c\n  JOIN cat_path cp ON c.parent_category_id = cp.id\n)\nSELECT cp.top_name AS top_category,\n       COUNT(p.id) AS product_count\nFROM products p\nJOIN cat_path cp ON p.category_id = cp.id\nGROUP BY cp.top_id, cp.top_name\nORDER BY product_count DESC\nLIMIT 50;",
+      "safe_sql": "WITH RECURSIVE cat_path AS (SELECT id, name, parent_category_id, id AS top_id, name AS top_name FROM categories WHERE parent_category_id IS NULL UNION ALL SELECT c.id, c.name, c.parent_category_id, cp.top_id, cp.top_name FROM categories AS c JOIN cat_path AS cp ON c.parent_category_id = cp.id) SELECT cp.top_name AS top_category, COUNT(p.id) AS product_count FROM products AS p JOIN cat_path AS cp ON p.category_id = cp.id GROUP BY cp.top_id, cp.top_name ORDER BY product_count DESC LIMIT 50",
+      "elapsed_sec": 24.99
+    },
+    {
+      "question": "What is the highest single order total by revenue?",
+      "status": "fail",
+      "detail": "row contents differ (values found don't match, ignoring column names/order)",
+      "generated_sql": "SELECT ROUND(MAX(order_total), 2) AS max_order_revenue\nFROM (\n  SELECT o.id, SUM(oi.quantity * oi.unit_price) AS order_total\n  FROM orders o\n  JOIN order_items oi ON oi.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n) sub;",
+      "safe_sql": "SELECT ROUND(MAX(order_total), 2) AS max_order_revenue FROM (SELECT o.id, SUM(oi.quantity * oi.unit_price) AS order_total FROM orders AS o JOIN order_items AS oi ON oi.order_id = o.id WHERE o.status = 'completed' GROUP BY o.id) AS sub LIMIT 50",
+      "elapsed_sec": 25.28
+    },
+    {
+      "question": "What percentage of orders are refunded?",
+      "status": "pass",
+      "detail": "",
+      "generated_sql": "SELECT ROUND(100.0 * SUM(CASE WHEN status = 'refunded' THEN 1 ELSE 0 END) / COUNT(*), 2) AS percent_refunded FROM orders;",
+      "safe_sql": "SELECT ROUND(100.0 * SUM(CASE WHEN status = 'refunded' THEN 1 ELSE 0 END) / COUNT(*), 2) AS percent_refunded FROM orders LIMIT 50",
+      "elapsed_sec": 17.5
+    }
+  ]
+}

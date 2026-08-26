@@ -1,0 +1,73 @@
+# semantic_layer.yaml
+#
+# Curated, human-edited description of the clothing_search schema for the
+# text-to-SQL agent. 
+
+tables:
+  products:
+    description: >
+      Product catalog containing clothing items scraped from e-commerce brands like Outfitters.
+      This is a single flat table containing all product details.
+    columns:
+      id: {type: int, note: "primary key"}
+      brand: {type: "varchar(100)", note: "Brand name, e.g., 'Outfitters'"}
+      title: {type: "varchar(255)", note: "The product title/name. STRICT RULE: NEVER use 'name', always use 'title'."}
+      price: {type: decimal, note: "Current price of the product"}
+      currency: {type: "varchar(10)", note: "Currency denomination, e.g., 'PKR'"}
+      category: {type: "varchar(100)", note: "Category of item, e.g., 'jeans', 'jackets', 'shirts'"}
+      fit: {type: "varchar(100)", note: "Fit style, e.g., 'straight', 'slim', 'oversized'"}
+      size: {type: "varchar(50)", note: "Product size, e.g., '30', '32', 'M', 'L'"}
+      image_url: {type: "text", note: "URL to the product image"}
+      product_url: {type: "text", note: "Direct website URL"}
+      scraped_at: {type: datetime, note: "Timestamp when the product was scraped"}
+
+metrics:
+  average_price: "AVG(products.price)"
+  total_inventory_listed: "COUNT(products.id)"
+
+default_filters: {}
+
+synonyms:
+  items: products
+  clothing: products
+  cost: price
+
+rules:
+  - "Generate exactly ONE read-only SELECT statement. Never write or alter data."
+  - "Always alias aggregates with a readable name (e.g. AS avg_price)."
+  - "Always include a LIMIT (default 50) unless the user clearly wants a single number."
+  - "STRICT RULE: The product name column is 'title'. There is NO column named 'name' in this database."
+  - "For any filter on brand, title, category, or fit, NEVER use exact equality (=). Always use a case-insensitive partial match: LIKE CONCAT('%', <value>, '%')."
+
+# Few-shot examples tailored specifically for the clothing_search database
+examples:
+  - question: "Show me jackets under 10000 PKR"
+    sql: |
+      SELECT brand, title, price, product_url 
+      FROM products 
+      WHERE (category LIKE '%jacket%' OR title LIKE '%jacket%') 
+        AND price < 10000 
+      LIMIT 50;
+
+  - question: "Find Outfitters straight fit jeans"
+    sql: |
+      SELECT brand, title, price, fit, size 
+      FROM products 
+      WHERE brand LIKE '%outfitters%' 
+        AND category LIKE '%jeans%' 
+        AND fit LIKE '%straight%' 
+      LIMIT 50;
+
+  - question: "What is the average price of shirts?"
+    sql: |
+      SELECT ROUND(AVG(price), 2) AS average_price 
+      FROM products 
+      WHERE category LIKE '%shirt%' OR title LIKE '%shirt%';
+
+  - question: "List the most expensive items from Outfitters"
+    sql: |
+      SELECT title, category, price 
+      FROM products 
+      WHERE brand LIKE '%outfitters%' 
+      ORDER BY price DESC 
+      LIMIT 10;

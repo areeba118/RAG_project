@@ -1,0 +1,118 @@
+# globaltech_semantic_layer.yaml
+#
+# Curated description of the globaltech_ecommerce schema for the Local DB bot.
+
+tables:
+  categories:
+    description: >
+      Product category tree. Self-referential — a row with
+      parent_category_id = NULL is a top-level category; 
+      a row with it set is a subcategory.
+    columns:
+      id: {type: int, note: "primary key"}
+      name: {type: "varchar(120)"}
+      parent_category_id: {type: int, nullable: true, note: "FK -> categories.id"}
+    joins:
+      - "categories.parent_category_id = categories.id"
+
+  products:
+    description: "Product catalog for the local database."
+    columns:
+      id: {type: int}
+      name: {type: "varchar(200)"}
+      category_id: {type: int, note: "FK -> categories.id"}
+      price: {type: decimal, note: "Current list price"}
+      cost: {type: decimal, note: "Unit cost"}
+      stock_qty: {type: int}
+      created_at: {type: datetime}
+    joins:
+      - "products.category_id = categories.id"
+
+  customers:
+    description: "Customer directory."
+    columns:
+      id: {type: int}
+      name: {type: "varchar(150)"}
+      email: {type: "varchar(255)"}
+      city: {type: "varchar(120)"}
+      country: {type: "varchar(120)"}
+      signup_date: {type: datetime}
+
+  orders:
+    description: "One row per order header. Join to order_items for line-level detail."
+    columns:
+      id: {type: int}
+      customer_id: {type: int, note: "FK -> customers.id"}
+      status: {type: "varchar(30)", note: "'completed' | 'cancelled' | 'refunded' | 'pending'"}
+      order_date: {type: datetime}
+    joins:
+      - "orders.customer_id = customers.id"
+
+  order_items:
+    description: "FACT TABLE: one row per product line in an order."
+    columns:
+      id: {type: int}
+      order_id: {type: int, note: "FK -> orders.id"}
+      product_id: {type: int, note: "FK -> products.id"}
+      quantity: {type: int}
+      unit_price: {type: decimal, note: "Price at time of purchase"}
+    joins:
+      - "order_items.order_id = orders.id"
+      - "order_items.product_id = products.id"
+
+  reviews:
+    description: "Customer product reviews."
+    columns:
+      id: {type: int}
+      product_id: {type: int, note: "FK -> products.id"}
+      customer_id: {type: int, note: "FK -> customers.id"}
+      rating: {type: int, note: "1-5"}
+      text: {type: text, nullable: true}
+      created_at: {type: datetime}
+    joins:
+      - "reviews.product_id = products.id"
+      - "reviews.customer_id = customers.id"
+
+metrics:
+  revenue: "SUM(order_items.quantity * order_items.unit_price)"
+  units_sold: "SUM(order_items.quantity)"
+  average_order_value: "SUM(order_items.quantity * order_items.unit_price) / COUNT(DISTINCT orders.id)"
+  margin: "SUM(order_items.quantity * (order_items.unit_price - products.cost))"
+  average_rating: "AVG(reviews.rating)"
+
+default_filters:
+  revenue: "implies orders.status = 'completed' unless the user says otherwise"
+
+synonyms:
+  sales: revenue
+  clients: customers
+  purchase: orders
+  transaction: orders
+
+rules:
+  - "Generate exactly ONE read-only SELECT statement. Never write or alter data."
+  - "Always alias aggregates with a readable name (e.g. AS total_revenue)."
+  - "Always include a LIMIT (default 50) unless the user clearly wants a single number."
+  - "Prefer explicit JOINs with ON clauses over comma joins."
+  - "For any filter on a person's name, product name, city, or country, NEVER use exact equality (=). Always use a case-insensitive partial match: LIKE CONCAT('%', <value>, '%')."
+
+examples:
+  - question: "What was total revenue last month?"
+    sql: |
+      SELECT ROUND(SUM(oi.quantity * oi.unit_price), 2) AS total_revenue
+      FROM order_items oi
+      JOIN orders o ON oi.order_id = o.id
+      WHERE o.status = 'completed'
+        AND o.order_date >= DATE_SUB(CURDATE(), INTERVAL 1 MONTH)
+        AND o.order_date < CURDATE();
+
+  - question: "Top 5 best-selling products by units sold"
+    sql: |
+      SELECT p.name, SUM(oi.quantity) AS units_sold
+      FROM order_items oi
+      JOIN orders o ON oi.order_id = o.id
+      JOIN products p ON oi.product_id = p.id
+      WHERE o.status = 'completed'
+      GROUP BY p.id, p.name
+      ORDER BY units_sold DESC
+      LIMIT 5;
