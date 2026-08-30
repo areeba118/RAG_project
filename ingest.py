@@ -1,7 +1,16 @@
+import os
+from dotenv import load_dotenv
+load_dotenv()
+
 from langchain_community.document_loaders import PyPDFDirectoryLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_community.vectorstores import Chroma
+from langchain_postgres import PGVector
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+# PGVector needs the "+psycopg2" driver marker in the connection string
+CONNECTION_STRING = DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://")
+COLLECTION_NAME = "policy_documents"
 
 print("1. Waking up the Reader (PyPDF)...")
 loader = PyPDFDirectoryLoader("./documents")
@@ -13,18 +22,16 @@ text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=15
 chunks = text_splitter.split_documents(docs)
 print(f"-> Successfully created {len(chunks)} text chunks.")
 
-# Each chunk keeps loader-provided metadata: {"source": "<pdf path>", "page": <0-indexed int>}.
-# api.py's /chat endpoint reads this metadata straight off retrieved chunks to build
-# source citations ("policy.pdf, page 4") shown under each answer in the UI.
-
 print("\n3. Waking up the Translator (Sentence-Transformers)...")
 embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
 
-print("\n4. Building the Filing Cabinet (ChromaDB)...")
-vectorstore = Chroma.from_documents(
+print("\n4. Building the Filing Cabinet (Supabase / pgvector)...")
+vectorstore = PGVector.from_documents(
     documents=chunks,
     embedding=embeddings,
-    persist_directory="./chroma_db"
+    collection_name=COLLECTION_NAME,
+    connection=CONNECTION_STRING,
+    pre_delete_collection=True,  # wipes and rebuilds fresh each full run
 )
 
-print("\n-> SUCCESS! Vector database is ready, with per-chunk source/page metadata for citations.")
+print("\n-> SUCCESS! Vector database is ready in Supabase, with per-chunk source/page metadata for citations.")

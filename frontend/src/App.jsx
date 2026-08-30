@@ -4926,7 +4926,7 @@ function App() {
                               <tr key={d.id}>
                                 <td>
                                   <span className="doc-file-badge">PDF</span>
-                                  <span className="doc-filename-cell">{d.filename}</span>
+                                  <span className="doc-filename-cell" onClick={() => handleOpenCitation(d.filename)} style={{ cursor: 'pointer', textDecoration: 'underline dotted' }} title={`Open ${d.filename}`}>{d.filename}</span>
                                 </td>
                                 <td>{d.chunks || '?'}</td>
                                 <td>{formatDateTime(d.uploaded_at)}</td>

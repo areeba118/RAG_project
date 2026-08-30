@@ -9,6 +9,7 @@ import logging
 import re
 import secrets
 import shutil
+import tempfile
 from datetime import datetime, timedelta
 
 from fastapi import FastAPI, File, UploadFile, HTTPException, Depends, Request
@@ -16,13 +17,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text as sql_text
 
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_community.vectorstores import Chroma
+from langchain_postgres import PGVector
 from langchain_core.prompts import PromptTemplate
+
+from supabase import create_client
 
 from fpdf import FPDF
 
@@ -33,7 +36,7 @@ from rate_limit import check_rate_limit
 from email_utils import send_reset_email, send_otp_email
 from crypto_utils import encrypt_text, decrypt_text
 from query_utils import correct_query_typos, reset_vocabulary_cache
-from transcription import transcribe_audio
+
 
 import ecommerce_chat_models  # noqa: F401
 from ecommerce_api import router as ecommerce_router
@@ -65,8 +68,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-DOCS_DIR = "./documents"
+# ==========================================================
+# Supabase Storage (raw PDF files) + PGVector (embeddings)
+# ==========================================================
+# Both the searchable embeddings AND the original PDF files now live in
+# Supabase instead of local disk — Render's free tier wipes local files on
+# every restart, so nothing that needs to survive a restart can live there.
+
+DOCS_DIR = "./documents"  # kept only as a scratch dir for legacy/backfill paths
 os.makedirs(DOCS_DIR, exist_ok=True)
+
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY")
+supabase_client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+STORAGE_BUCKET = "policy-documents"
+
+PGVECTOR_CONNECTION_STRING = os.getenv("DATABASE_URL", "").replace("postgresql://", "postgresql+psycopg2://")
+PGVECTOR_COLLECTION_NAME = "policy_documents"
 
 PROMPT_TEMPLATE = """You are a helpful, professional Corporate Policy Assistant for GlobalTech.
 Your ONLY purpose is to answer questions about GlobalTech's own policies, guidelines,
@@ -104,7 +122,11 @@ def get_vectorstore():
     if _embeddings is None:
         _embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
     if _vectorstore is None:
-        _vectorstore = Chroma(persist_directory="./chroma_db", embedding_function=_embeddings)
+        _vectorstore = PGVector(
+            embeddings=_embeddings,
+            collection_name=PGVECTOR_COLLECTION_NAME,
+            connection=PGVECTOR_CONNECTION_STRING,
+        )
     return _vectorstore
 
 
@@ -188,18 +210,35 @@ async def upload_and_ingest_policy(
     if not file.filename.endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
 
-    file_path = os.path.join(DOCS_DIR, file.filename)
-    try:
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Could not save file: {e}")
+    file_bytes = await file.read()
 
     try:
-        loader = PyPDFLoader(file_path)
+        supabase_client.storage.from_(STORAGE_BUCKET).upload(
+            file.filename,
+            file_bytes,
+            file_options={"content-type": "application/pdf", "upsert": "true"},
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not save file to storage: {e}")
+
+    try:
+        # PyPDFLoader needs a real file path, so write to a temp file just for processing
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+            tmp.write(file_bytes)
+            tmp_path = tmp.name
+
+        loader = PyPDFLoader(tmp_path)
         docs = loader.load()
+        os.remove(tmp_path)
+
         text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
         chunks = text_splitter.split_documents(docs)
+
+        # Chunks carry the temp file's path in metadata["source"] from PyPDFLoader —
+        # overwrite it with the real filename so citations/search/delete all key
+        # off the same stable value instead of a throwaway temp path.
+        for chunk in chunks:
+            chunk.metadata["source"] = file.filename
 
         vectorstore = get_vectorstore()
         vectorstore.add_documents(chunks)
@@ -235,19 +274,26 @@ def get_policy_document(
     see this document's content via retrieval in chat, so this isn't a new
     exposure, just a more convenient way to reach the same material.
 
-    os.path.basename() strips any directory components from the filename
-    before joining it to DOCS_DIR — without that, a crafted filename like
-    "../../.env" could be used to read files outside the documents folder.
+    Files live in Supabase Storage now (not local disk), since Render's free
+    tier wipes local files on every restart. os.path.basename() still strips
+    any directory components from the filename before using it as a storage
+    key — without that, a crafted filename could be used to reach unintended
+    objects in the bucket.
     """
     safe_name = os.path.basename(filename)
     if not safe_name.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF documents can be viewed.")
 
-    file_path = os.path.join(DOCS_DIR, safe_name)
-    if not os.path.isfile(file_path):
+    try:
+        file_bytes = supabase_client.storage.from_(STORAGE_BUCKET).download(safe_name)
+    except Exception:
         raise HTTPException(status_code=404, detail="Document not found.")
 
-    return FileResponse(file_path, media_type="application/pdf", filename=safe_name)    
+    return StreamingResponse(
+        io.BytesIO(file_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename={safe_name}"},
+    )
 
 
 # ==========================================================
@@ -571,46 +617,7 @@ async def chat_with_policy(
 # Voice input (speech-to-text for the mic button)
 # ==========================================================
 
-MAX_AUDIO_BYTES = 15 * 1024 * 1024  # ~15MB cap — comfortably covers a few minutes of compressed audio
 
-
-@app.post("/transcribe")
-async def transcribe(
-    file: UploadFile = File(...),
-    current_user: str = Depends(auth.get_current_user),
-):
-    """Transcribes a short voice recording (webm/ogg/wav — whatever the
-    browser's MediaRecorder produced) into text for the mic button next
-    to the chat input. The frontend drops the returned text straight
-    into the input box; nothing is sent to the LLM here, and nothing is
-    saved to chat history — this is purely dictation, not a chat turn.
-
-    Shares the same rate-limit mechanism as /chat (Redis INCR/EXPIRE),
-    under its own "transcribe" bucket so heavy mic use can't crowd out a
-    user's own /chat allowance or vice versa.
-    """
-    check_rate_limit(current_user, "transcribe")
-
-    raw = await file.read()
-    if not raw:
-        raise HTTPException(status_code=400, detail="No audio received.")
-    if len(raw) > MAX_AUDIO_BYTES:
-        raise HTTPException(
-            status_code=400,
-            detail="That recording is too long — please keep it under a couple of minutes.",
-        )
-
-    try:
-        text = transcribe_audio(raw, filename_hint=file.filename or "audio.webm")
-    except RuntimeError as e:
-        # Model/ffmpeg not available server-side — a config problem, not
-        # the user's fault, so 503 rather than 500.
-        raise HTTPException(status_code=503, detail=str(e))
-    except Exception as e:
-        logger.exception("Transcription failed for user %s", current_user)
-        raise HTTPException(status_code=500, detail=f"Transcription failed: {e}")
-
-    return {"text": text}
 
 
 # ==========================================================
@@ -1106,25 +1113,11 @@ def get_audit_log(admin: models.User = Depends(auth.get_current_admin), db: Sess
 
 @app.get("/admin/policy-documents")
 def list_policy_documents(admin: models.User = Depends(auth.get_current_admin), db: Session = Depends(get_db)):
-    """Backfills any PDFs sitting in ./documents from before this table
-    existed, so nothing already-uploaded goes missing from the list."""
-    tracked = {d.filename: d for d in db.query(models.PolicyDocument).all()}
-
-    for fname in os.listdir(DOCS_DIR):
-        if not fname.lower().endswith(".pdf") or fname in tracked:
-            continue
-        file_path = os.path.join(DOCS_DIR, fname)
-        backfilled = models.PolicyDocument(
-            filename=fname,
-            uploaded_by=None,
-            chunks=0,  # unknown — predates tracking; we don't re-chunk just to count
-            uploaded_at=datetime.fromtimestamp(os.path.getmtime(file_path)),
-        )
-        db.add(backfilled)
-        tracked[fname] = backfilled
-    db.commit()
-
-    docs = sorted(tracked.values(), key=lambda d: d.uploaded_at, reverse=True)
+    """Returns every tracked policy document row. (Backfilling from local disk
+    is no longer applicable now that files live in Supabase Storage — any PDF
+    that predates this table would need to be re-uploaded through the admin
+    panel to be tracked and searchable.)"""
+    docs = db.query(models.PolicyDocument).order_by(models.PolicyDocument.uploaded_at.desc()).all()
     return [
         {"id": d.id, "filename": d.filename, "uploaded_by": d.uploaded_by,
          "chunks": d.chunks, "uploaded_at": d.uploaded_at}
@@ -1136,25 +1129,35 @@ def list_policy_documents(admin: models.User = Depends(auth.get_current_admin), 
 def delete_policy_document(
     doc_id: int, admin: models.User = Depends(auth.get_current_admin), db: Session = Depends(get_db)
 ):
-    """Removes a PDF's chunks from the vectorstore, deletes the file, and
-    drops the tracking row — a retired doc stops being citable immediately."""
+    """Removes a PDF's chunks from the vectorstore, deletes the file from
+    Supabase Storage, and drops the tracking row — a retired doc stops
+    being citable immediately."""
     doc = db.query(models.PolicyDocument).filter(models.PolicyDocument.id == doc_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    file_path = os.path.join(DOCS_DIR, doc.filename)
-    vectorstore = get_vectorstore()
     try:
-        # LangChain's Chroma wrapper doesn't expose "delete by metadata" —
-        # drop to the underlying collection, filtering on the same
-        # `source` path PyPDFLoader stamps on every chunk.
-        vectorstore._collection.delete(where={"source": file_path})
+        # PGVector doesn't expose "delete by metadata" directly — run a raw
+        # SQL delete against the same `source` filename PyPDFLoader/our
+        # upload endpoint stamps on every chunk's metadata.
+        with engine.connect() as conn:
+            conn.execute(
+                sql_text("""
+                    DELETE FROM langchain_pg_embedding
+                    WHERE cmetadata->>'source' = :source_path
+                """),
+                {"source_path": doc.filename},
+            )
+            conn.commit()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Could not remove chunks from the vectorstore: {e}")
 
     reset_vocabulary_cache()
-    if os.path.exists(file_path):
-        os.remove(file_path)
+
+    try:
+        supabase_client.storage.from_(STORAGE_BUCKET).remove([doc.filename])
+    except Exception:
+        pass  # don't block deletion if storage cleanup fails
 
     filename = doc.filename
     db.delete(doc)
