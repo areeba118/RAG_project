@@ -21,7 +21,10 @@ from sqlalchemy import func, or_, text as sql_text
 
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_community.embeddings import HuggingFaceEmbeddings
+
+from groq import Groq
+
+from langchain_huggingface import HuggingFaceEndpointEmbeddings
 from langchain_postgres import PGVector
 from langchain_core.prompts import PromptTemplate
 
@@ -83,6 +86,8 @@ SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY")
 supabase_client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 STORAGE_BUCKET = "policy-documents"
 
+groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+
 PGVECTOR_CONNECTION_STRING = os.getenv("DATABASE_URL", "").replace("postgresql://", "postgresql+psycopg2://")
 PGVECTOR_COLLECTION_NAME = "policy_documents"
 
@@ -120,7 +125,10 @@ def get_vectorstore():
     """Lazily-initialized singletons so we don't reload the embedding model per request."""
     global _embeddings, _vectorstore
     if _embeddings is None:
-        _embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+        _embeddings = HuggingFaceEndpointEmbeddings(
+            model="sentence-transformers/all-MiniLM-L6-v2",
+            huggingfacehub_api_token=os.getenv("HUGGINGFACE_API_TOKEN"),
+        )
     if _vectorstore is None:
         _vectorstore = PGVector(
             embeddings=_embeddings,
@@ -1238,3 +1246,35 @@ def export_stats_csv(admin: models.User = Depends(auth.get_current_admin), db: S
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=chat_analytics_export.csv"},
     )
+    
+    
+MAX_AUDIO_BYTES = 15 * 1024 * 1024  # ~15MB cap
+
+
+@app.post("/transcribe")
+async def transcribe(
+    file: UploadFile = File(...),
+    current_user: str = Depends(auth.get_current_user),
+):
+    check_rate_limit(current_user, "transcribe")
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="No audio received.")
+    if len(raw) > MAX_AUDIO_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail="That recording is too long — please keep it under a couple of minutes.",
+        )
+
+    try:
+        transcription = groq_client.audio.transcriptions.create(
+            file=(file.filename or "audio.webm", raw),
+            model="whisper-large-v3-turbo",
+        )
+        text = transcription.text
+    except Exception as e:
+        logger.exception("Transcription failed for user %s", current_user)
+        raise HTTPException(status_code=500, detail=f"Transcription failed: {e}")
+
+    return {"text": text}

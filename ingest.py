@@ -4,7 +4,7 @@ load_dotenv()
 
 from langchain_community.document_loaders import PyPDFDirectoryLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_huggingface import HuggingFaceEndpointEmbeddings
 from langchain_postgres import PGVector
 
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -23,7 +23,11 @@ chunks = text_splitter.split_documents(docs)
 print(f"-> Successfully created {len(chunks)} text chunks.")
 
 print("\n3. Waking up the Translator (Sentence-Transformers)...")
-embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+embeddings = HuggingFaceEndpointEmbeddings(
+    model="sentence-transformers/all-MiniLM-L6-v2",
+    huggingfacehub_api_token=os.getenv("HUGGINGFACE_API_TOKEN"),
+)
+
 
 print("\n4. Building the Filing Cabinet (Supabase / pgvector)...")
 vectorstore = PGVector.from_documents(
